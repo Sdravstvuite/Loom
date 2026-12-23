@@ -28,6 +28,26 @@ struct LoomGlassBackendPolicy {
     }
 }
 
+final class LoomGlassRendererCache<Renderer> {
+    private enum State {
+        case pending
+        case resolved(Renderer?)
+    }
+
+    private var state = State.pending
+
+    func resolve(for backend: LoomGlassBackend, find: () -> Renderer?, warm: (Renderer) -> Void) -> Renderer? {
+        guard backend == .gpui else { return nil }
+        if case let .resolved(renderer) = state { return renderer }
+        let renderer = find()
+        state = .resolved(renderer)
+        if let renderer { warm(renderer) }
+        return renderer
+    }
+
+    func reset() { state = .pending }
+}
+
 struct LoomGlassDrawStats {
     private(set) var draws = 0
     private(set) var misses = 0

@@ -17,6 +17,47 @@ final class GlassBackendPolicyTests: XCTestCase {
         XCTAssertEqual(policy.active(hasGPUI: true), .metal)
     }
 
+    func testMetalSkipsLookupAndGPUICachesMissesUntilReset() {
+        let cache = LoomGlassRendererCache<Int>()
+        var lookups = 0
+        var warmed: [Int] = []
+        func resolve(_ backend: LoomGlassBackend) -> Int? {
+            cache.resolve(for: backend, find: {
+                lookups += 1
+                return lookups == 1 ? nil : lookups
+            }, warm: { warmed.append($0) })
+        }
+
+        XCTAssertNil(resolve(.metal))
+        XCTAssertEqual(lookups, 0)
+        XCTAssertNil(resolve(.gpui))
+        XCTAssertNil(resolve(.gpui))
+        XCTAssertEqual(lookups, 1)
+        XCTAssertTrue(warmed.isEmpty)
+
+        cache.reset()
+        XCTAssertEqual(resolve(.gpui), 2)
+        XCTAssertEqual(resolve(.gpui), 2)
+        XCTAssertNil(resolve(.metal))
+        XCTAssertEqual(lookups, 2)
+        XCTAssertEqual(warmed, [2])
+        cache.reset()
+        XCTAssertEqual(resolve(.gpui), 3)
+        XCTAssertEqual(warmed, [2, 3])
+    }
+
+    func testRendererIsCachedBeforeWarmUp() {
+        let cache = LoomGlassRendererCache<Int>()
+        let renderer = cache.resolve(for: .gpui, find: { 7 }, warm: { value in
+            let cached = cache.resolve(for: .gpui, find: {
+                XCTFail("Repeated lookup during warm-up")
+                return nil
+            }, warm: { _ in XCTFail("Repeated warm-up") })
+            XCTAssertEqual(cached, value)
+        })
+        XCTAssertEqual(renderer, 7)
+    }
+
     func testReportsOnceButCountsEveryMiss() {
         var stats = LoomGlassDrawStats()
         stats.drew()
