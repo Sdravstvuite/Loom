@@ -46,6 +46,16 @@ final class GlassBackendPolicyTests: XCTestCase {
         XCTAssertEqual(warmed, [2, 3])
     }
 
+    func testResetReleasesTheRenderer() {
+        final class Renderer {}
+        let cache = LoomGlassRendererCache<Renderer>()
+        weak var renderer: Renderer?
+        _ = cache.resolve(for: .gpui, find: { Renderer() }, warm: { renderer = $0 })
+        XCTAssertNotNil(renderer)
+        cache.reset()
+        XCTAssertNil(renderer)
+    }
+
     func testRendererIsCachedBeforeWarmUp() {
         let cache = LoomGlassRendererCache<Int>()
         let renderer = cache.resolve(for: .gpui, find: { 7 }, warm: { value in
